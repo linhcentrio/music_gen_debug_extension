@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Music Gen Debug</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 14px;
+            min-width: 320px;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            font-size: 13px;
+            background: #1e1e2e;
+            color: #cdd6f4;
+        }
+        h1 { font-size: 17px; margin: 0 0 12px; color: #f5c2e7; }
+        label { display: block; margin-bottom: 4px; color: #a6adc8; }
+        textarea {
+            width: 100%;
+            border: 1px solid #45475a;
+            border-radius: 8px;
+            padding: 8px;
+            background: #313244;
+            color: #cdd6f4;
+            resize: vertical;
+            min-height: 52px;
+            font-family: inherit;
+        }
+        .row { margin-bottom: 10px; }
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+        button {
+            flex: 1;
+            min-width: 120px;
+            padding: 9px 10px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-muted { background: #45475a; color: #cdd6f4; }
+        .btn-prompt {
+            background: linear-gradient(135deg, #89b4fa, #cba6f7);
+            color: #111;
+        }
+        .btn-audio {
+            background: linear-gradient(135deg, #a6e3a1, #94e2d5);
+            color: #111;
+        }
+        .btn-run {
+            background: linear-gradient(135deg, #fab387, #f38ba8);
+            color: #111;
+            font-weight: 700;
+        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        #log {
+            height: 280px;
+            overflow: auto;
+            background: #181825;
+            border: 1px solid #313244;
+            border-radius: 8px;
+            padding: 8px;
+            font-size: 11px;
+            font-family: ui-monospace, monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #a6adc8;
+        }
+        #sessionStatus {
+            font-size: 12px;
+            color: #94e2d5;
+            background: #313244;
+            border-radius: 8px;
+            padding: 8px 10px;
+            margin-bottom: 10px;
+            word-break: break-all;
+        }
+        #sessionStatus.err { color: #f38ba8; }
+        #meta { font-size: 12px; color: #bac2de; margin-top: 8px; max-height: 80px; overflow: auto; }
+        audio { width: 100%; margin-top: 8px; }
+        .hint { font-size: 11px; color: #6c7086; margin-top: 4px; margin-bottom: 10px; line-height: 1.45; }
+    </style>
+</head>
+<body>
+    <h1>Music Gen (API)</h1>
+    <div id="sessionStatus" class="err">Kiểm tra session…</div>
+    <div class="btn-row">
+        <button type="button" class="btn-muted" id="btnRefreshSession">Làm mới session</button>
+    </div>
+    <p class="hint"><strong>Tạo prompt</strong> chỉ sinh chữ — <strong>chưa tải nhạc</strong>. Dùng <strong>Tạo nhạc (API)</strong> hoặc <strong>Prompt → Nhạc</strong>. <strong>Bắt buộc:</strong> trên tab Gemini thanh địa chỉ phải có <code>…/app/&lt;id&gt;</code> (chuỗi hex sau <code>/app/</code>) — nếu chỉ <code>…/app</code> hoặc <code>…/app?hl=vi</code> thì poll API <strong>không lấy được link tải</strong>. Sau khi bấm tạo nhạc, <strong>đợi vài phút</strong>; log «vẫn đang chờ…» mỗi ~25s. <strong>Tối ưu prompt + lời</strong> dùng cùng session Gemini Web (StreamGenerate) — không cần CDP.</p>
+    <p class="hint" style="border-left:3px solid #f38ba8;padding-left:10px;color:#f9e2af;"><strong>Mục tiêu &gt;2 phút chỉ bằng API đã reverse:</strong> <strong>không thể đảm bảo.</strong> Trong <code>music-gen-payload.txt</code> không có tham số kiểu <code>duration_sec=150</code>; StreamGenerate chỉ gửi preset + mô tả. Độ dài thực do <strong>Music Gen (server)</strong> quyết — thường vài chục giây đến ~2–3 phút tùy lần. Để <strong>bắt buộc</strong> &gt;2 phút qua API cần: (1) reverse thêm RPC sau bản nhạc (vd. Longer/Extend) rồi gọi chuỗi giống web, hoặc (2) API tạo nhạc chính thức có tham số độ dài (nếu Google công bố). Ô «giây» bên dưới chỉ là <strong>mong muốn trong prompt chữ</strong>, không phải cam kết kỹ thuật. Sau khi tải, extension sẽ log <strong>độ dài thực</strong> (player) để đối chiếu.</p>
+    <div class="row">
+        <label for="genreSelect">Thể loại (ảnh hưởng prompt &amp; lời gợi ý)</label>
+        <select id="genreSelect" style="width:100%;padding:8px;border-radius:8px;background:#313244;color:#cdd6f4;border:1px solid #45475a;"></select>
+    </div>
+    <div class="row">
+        <label for="durationTarget">Độ dài mong muốn (giây) — chỉ trong prompt, không cam kết</label>
+        <input type="number" id="durationTarget" min="120" max="600" value="240" step="30"
+            style="width:100%;padding:8px;border-radius:8px;background:#313244;color:#cdd6f4;border:1px solid #45475a;" />
+    </div>
+    <div class="row">
+        <label for="idea">Ý tưởng (tuỳ chọn)</label>
+        <textarea id="idea" placeholder="Hoặc bấm 'Ý tưởng VI ngẫu nhiên'"></textarea>
+    </div>
+    <div class="row">
+        <label for="promptOut">Prompt tạo nhạc (gửi qua API)</label>
+        <textarea id="promptOut" placeholder="Prompt tạo nhạc…" style="min-height: 88px;"></textarea>
+    </div>
+    <div class="btn-row">
+        <button type="button" class="btn-muted" id="btnRandVi">Ý tưởng VI ngẫu nhiên</button>
+        <button type="button" class="btn-muted" id="btnRandEn">Prompt EN ngẫu nhiên</button>
+    </div>
+    <div class="btn-row">
+        <button type="button" class="btn-prompt" id="btnPrompt">Tạo prompt (Gemini API)</button>
+        <button type="button" class="btn-audio" id="btnAudio">Tạo nhạc (API)</button>
+    </div>
+    <div class="btn-row">
+        <button type="button" class="btn-run" id="btnPromptThenAudio">Prompt → Nhạc (một lần)</button>
+    </div>
+    <div class="btn-row">
+        <button type="button" class="btn-run" id="btnOneShot">Chỉ nhạc: prompt ngẫu nhiên → tạo nhạc</button>
+    </div>
+    <div id="meta"></div>
+    <audio id="player" controls></audio>
+    <div class="row" style="margin-top:10px;">
+        <label>Log debug</label>
+        <div id="log"></div>
+    </div>
+    <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

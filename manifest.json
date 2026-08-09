@@ -1,0 +1,39 @@
+{
+    "manifest_version": 3,
+    "name": "Music Gen Debug",
+    "version": "0.6.8",
+    "description": "Side panel: tạo nhạc qua API (StreamGenerate + poll) — không thao tác DOM.",
+    "permissions": [
+        "cookies",
+        "storage",
+        "tabs",
+        "scripting",
+        "alarms",
+        "sidePanel"
+    ],
+    "host_permissions": [
+        "https://*.google.com/*",
+        "https://gemini.google.com/*",
+        "https://*.googleusercontent.com/*",
+        "https://contribution.usercontent.google.com/*"
+    ],
+    "action": {
+        "default_icon": {
+            "16": "icon16.png",
+            "48": "icon48.png",
+            "128": "icon128.png"
+        }
+    },
+    "side_panel": {
+        "default_path": "sidepanel.html"
+    },
+    "background": {
+        "service_worker": "background.js",
+        "type": "module"
+    },
+    "icons": {
+        "16": "icon16.png",
+        "48": "icon48.png",
+        "128": "icon128.png"
+    }
+}
